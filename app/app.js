@@ -87,7 +87,7 @@
     } catch (e) {
       if (e.code === 4902) await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{
         chainId: cfg.chainIdHex, chainName: "Rome Hadrian", rpcUrls: [cfg.rpcUrl],
-        nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 6 }, blockExplorerUrls: [cfg.explorerUrl] }] });
+        nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 }, blockExplorerUrls: [cfg.explorerUrl] }] });
       else throw e;
     }
     const signer = await provider.getSigner();
