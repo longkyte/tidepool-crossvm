@@ -37,7 +37,7 @@ document.getElementById("deployBtn").addEventListener("click", async (ev) => {
       log("Hadrian not in wallet yet — adding it, approve in OKX…");
       await wallet.request({ method: "wallet_addEthereumChain", params: [{ chainId: cfg.chainIdHex,
         chainName: "Rome Hadrian", rpcUrls: [cfg.rpcUrl],
-        nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 6 }, blockExplorerUrls: [cfg.explorerUrl] }] });
+        nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 }, blockExplorerUrls: [cfg.explorerUrl] }] });
       await wallet.request({ method: "wallet_switchEthereumChain", params: [{ chainId: cfg.chainIdHex }] });
     }
     const chainId = await wallet.request({ method: "eth_chainId" });
