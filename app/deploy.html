@@ -16,17 +16,33 @@ push, then register the app and link the contract in Rome Arena.</p>
 <script>
 const cfg = window.TIDEPOOL_CONFIG, out = document.getElementById("out");
 const log = (m) => { out.textContent += m + "\n"; };
-document.getElementById("deployBtn").addEventListener("click", async () => {
+document.getElementById("deployBtn").addEventListener("click", async (ev) => {
+  const btn = ev.currentTarget;
+  btn.disabled = true;
   try {
-    if (!window.ethereum) return log("No EVM wallet found.");
-    try { await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: cfg.chainIdHex }] }); }
+    // Prefer OKX explicitly: window.ethereum may point at another wallet, and
+    // switching chain before connecting never surfaces an OKX popup.
+    const injected = window.okxwallet;
+    const wallet = (injected && injected.ethereum) || injected || window.ethereum;
+    if (!wallet || typeof wallet.request !== "function") { btn.disabled = false; return log("No OKX/EVM wallet found. Install or unlock OKX Wallet, then reload."); }
+    log(injected ? "Connecting OKX Wallet — approve in the OKX popup…" : "Connecting wallet — approve in the popup…");
+    const accounts = await wallet.request({ method: "eth_requestAccounts" });
+    if (!accounts || !accounts.length) throw new Error("No account returned by wallet.");
+    log("Connected: " + accounts[0]);
+    log("Switching to Rome Hadrian (chain " + cfg.chainId + ") — approve in OKX if asked…");
+    try { await wallet.request({ method: "wallet_switchEthereumChain", params: [{ chainId: cfg.chainIdHex }] }); }
     catch (e) {
-      if (e.code !== 4902) throw e;
-      await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{ chainId: cfg.chainIdHex,
+      const unknownChain = e.code === 4902 || /unrecognized|not added|unknown chain/i.test(e.message || "");
+      if (!unknownChain) throw e;
+      log("Hadrian not in wallet yet — adding it, approve in OKX…");
+      await wallet.request({ method: "wallet_addEthereumChain", params: [{ chainId: cfg.chainIdHex,
         chainName: "Rome Hadrian", rpcUrls: [cfg.rpcUrl],
         nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 6 }, blockExplorerUrls: [cfg.explorerUrl] }] });
+      await wallet.request({ method: "wallet_switchEthereumChain", params: [{ chainId: cfg.chainIdHex }] });
     }
-    const signer = await new ethers.BrowserProvider(window.ethereum).getSigner();
+    const chainId = await wallet.request({ method: "eth_chainId" });
+    if (parseInt(chainId, 16) !== cfg.chainId) throw new Error("Wallet is on chain " + parseInt(chainId, 16) + ", expected Rome Hadrian " + cfg.chainId + ". Switch network in OKX and retry.");
+    const signer = await new ethers.BrowserProvider(wallet).getSigner();
     log("Deployer: " + await signer.getAddress());
     const deploy = async (name, args) => {
       const a = window.TIDEPOOL_ARTIFACTS[name];
@@ -40,6 +56,6 @@ document.getElementById("deployBtn").addEventListener("click", async () => {
     const tB = await deploy("TestToken", ["Test USDC", "tUSDC"]);
     log("\nconfig.js values:");
     log(JSON.stringify({ contractAddress: await book.getAddress(), tokenA: await tA.getAddress(), tokenB: await tB.getAddress() }, null, 2));
-  } catch (e) { log("Failed: " + (e.shortMessage || e.message)); }
+  } catch (e) { btn.disabled = false; log("Failed: " + (e.shortMessage || e.message)); }
 });
 </script></body></html>
