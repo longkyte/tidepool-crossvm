@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidepool — Cross-VM Limit Swap on Rome</title>
+<meta name="description" content="Escrowed limit orders on Rome Hadrian testnet, reachable from EVM and Solana wallets against one shared order book.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">≋</span><div><h1>Tidepool</h1><p>Cross-VM limit swap · Rome Hadrian testnet</p></div></div>
+  <div class="head-actions">
+    <span id="netBadge" class="badge">Demo order book</span>
+    <button id="connectBtn" class="primary">Connect wallet</button>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <h2>One order book. Two wallet worlds.</h2>
+    <p>A single Solidity contract on Rome is reached by MetaMask users with their EVM key and by
+       Solana wallet users through their synthetic EVM address — same state, same escrow, no bridge
+       between lanes. Value moves as ERC-20 wrappers (wUSDC / wSOL), never native value.</p>
+    <div class="stats">
+      <div><strong id="statOrders">—</strong><span>open orders</span></div>
+      <div><strong id="statBest">—</strong><span>best limit price</span></div>
+      <div><strong>200010</strong><span>Hadrian chain ID</span></div>
+      <div><strong>test USDC</strong><span>gas token</span></div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h3>Swap quote</h3>
+      <label>You pay (tSOL)<input id="swapIn" type="number" min="0" step="any" value="10"></label>
+      <div class="quote-row"><span>You receive ≈</span><strong id="swapOut">— tUSDC</strong></div>
+      <div class="quote-row muted"><span>Price impact</span><span id="impact">—</span></div>
+      <canvas id="chart" width="520" height="140" aria-label="Pool price chart"></canvas>
+      <p class="muted small">Constant-product quote, 0.30% fee, demo reserves 1,000 tSOL / 150,000 tUSDC.</p>
+    </section>
+
+    <section class="card">
+      <h3>Place limit order</h3>
+      <label>Escrow amount (tSOL)<input id="ordIn" type="number" min="0" step="any" value="5"></label>
+      <label>Minimum receive (tUSDC)<input id="ordOut" type="number" min="0" step="any" value="800"></label>
+      <label>Expiry (hours)<input id="ordHours" type="number" min="1" step="1" value="24"></label>
+      <div class="quote-row muted"><span>Limit price</span><span id="limitPrice">—</span></div>
+      <button id="createBtn" class="primary wide">Create order</button>
+      <p id="status" class="status" role="status"></p>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="row-between"><h3>Order book</h3><button id="refreshBtn">Refresh</button></div>
+    <table>
+      <thead><tr><th>#</th><th>Maker</th><th>Escrow</th><th>Min receive</th><th>Limit price</th><th>Expiry</th><th></th></tr></thead>
+      <tbody id="ordersBody"></tbody>
+    </table>
+    <p class="muted small">Demo mode seeds sample orders locally. Set <code>contractAddress</code> in
+      <code>app/config.js</code> after deploying to Hadrian to read/write the live book.
+      Testnet only — not audited, no real funds.</p>
+  </section>
+</main>
+<footer>Built for Rome Arena · Hadrian testnet settles on Solana Devnet · Grants are never automatic and none is promised.</footer>
+<script src="../lib/quote.js"></script>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.0/dist/ethers.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

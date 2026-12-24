@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deploy Tidepool to Rome Hadrian</title><link rel="stylesheet" href="styles.css"></head>
+<body><main>
+<section class="hero"><h2>Deploy Tidepool to Rome Hadrian testnet</h2>
+<p>Your wallet signs every transaction. Gas is test USDC on Hadrian (chain 200010) — bridge it in
+first via the Rome Bridge if your balance is empty. No real money, no private key leaves your wallet.</p></section>
+<section class="card">
+<button id="deployBtn" class="primary wide">Connect + deploy CrossVmLimitSwap + tSOL + tUSDC</button>
+<pre id="out" style="white-space:pre-wrap;color:var(--accent)"></pre>
+<p class="muted small">After deploying, paste the three addresses into <code>app/config.js</code>,
+push, then register the app and link the contract in Rome Arena.</p>
+</section></main>
+<script src="config.js"></script><script src="artifacts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.0/dist/ethers.umd.min.js"></script>
+<script>
+const cfg = window.TIDEPOOL_CONFIG, out = document.getElementById("out");
+const log = (m) => { out.textContent += m + "\n"; };
+document.getElementById("deployBtn").addEventListener("click", async () => {
+  try {
+    if (!window.ethereum) return log("No EVM wallet found.");
+    try { await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: cfg.chainIdHex }] }); }
+    catch (e) {
+      if (e.code !== 4902) throw e;
+      await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{ chainId: cfg.chainIdHex,
+        chainName: "Rome Hadrian", rpcUrls: [cfg.rpcUrl],
+        nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 6 }, blockExplorerUrls: [cfg.explorerUrl] }] });
+    }
+    const signer = await new ethers.BrowserProvider(window.ethereum).getSigner();
+    log("Deployer: " + await signer.getAddress());
+    const deploy = async (name, args) => {
+      const a = window.TIDEPOOL_ARTIFACTS[name];
+      const c = await new ethers.ContractFactory(a.abi, a.bytecode, signer).deploy(...args);
+      await c.waitForDeployment();
+      log(name + ": " + await c.getAddress());
+      return c;
+    };
+    const book = await deploy("CrossVmLimitSwap", []);
+    const tA = await deploy("TestToken", ["Test SOL", "tSOL"]);
+    const tB = await deploy("TestToken", ["Test USDC", "tUSDC"]);
+    log("\nconfig.js values:");
+    log(JSON.stringify({ contractAddress: await book.getAddress(), tokenA: await tA.getAddress(), tokenB: await tB.getAddress() }, null, 2));
+  } catch (e) { log("Failed: " + (e.shortMessage || e.message)); }
+});
+</script></body></html>
