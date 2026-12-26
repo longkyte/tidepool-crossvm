@@ -11,7 +11,7 @@
     "function fillOrder(uint256)",
     "function cancelOrder(uint256)"
   ];
-  const ERC20 = ["function approve(address,uint256) returns (bool)", "function allowance(address,address) view returns (uint256)"];
+  const ERC20 = ["function approve(address,uint256) returns (bool)", "function allowance(address,address) view returns (uint256)", "function mint(address,uint256)"];
   let account = null;
   const now = () => Math.floor(Date.now() / 1000);
   let demoOrders = [
@@ -144,6 +144,16 @@
     try { await signerContract(); setStatus("Connected on Rome Hadrian."); }
     catch (e) { setStatus(e.message); }
   });
+  async function mintTestTokens() {
+    try {
+      setStatus("Waiting for your wallet signatures…");
+      const { signer } = await signerContract();
+      await (await new ethers.Contract(cfg.tokenA, ERC20, signer).mint(account, ethers.parseEther("10"))).wait();
+      await (await new ethers.Contract(cfg.tokenB, ERC20, signer).mint(account, ethers.parseEther("1000"))).wait();
+      setStatus("Minted 10 tSOL + 1,000 tUSDC. Now create a small order.");
+    } catch (e) { setStatus("Mint failed: " + (e.shortMessage || e.message)); }
+  }
+  $("mintBtn").addEventListener("click", mintTestTokens);
   $("createBtn").addEventListener("click", createOrder);
   $("refreshBtn").addEventListener("click", loadOrders);
   ["swapIn", "ordIn", "ordOut"].forEach((id) => $(id).addEventListener("input", renderQuote));
