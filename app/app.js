@@ -79,18 +79,53 @@
     renderOrders(orders);
   }
 
+  // Mirror deploy.html: prefer OKX explicitly (window.ethereum may point at
+  // another wallet/shim), request accounts BEFORE switching chain, and skip
+  // the switch entirely when already on Hadrian. The old flow switched first
+  // via window.ethereum on every action; that request can hang silently in
+  // OKX with no popup, so Mint never reached eth_sendTransaction.
+  function walletProvider() {
+    const injected = window.okxwallet;
+    const wallet = (injected && injected.ethereum) || injected || window.ethereum;
+    if (!wallet || typeof wallet.request !== "function")
+      throw new Error("No OKX/EVM wallet found. Install or unlock OKX Wallet, then reload.");
+    return wallet;
+  }
+  function withTimeout(promise, ms, label) {
+    let timer;
+    return Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(label + " timed out after " + ms / 1000 +
+        "s — check the OKX popup/pending requests, then retry.")), ms);
+    })]).finally(() => clearTimeout(timer));
+  }
   async function signerContract() {
-    if (!window.ethereum) throw new Error("No EVM wallet found. Install MetaMask/OKX, or use the demo book.");
-    const provider = new ethers.BrowserProvider(window.ethereum);
-    try {
-      await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: cfg.chainIdHex }] });
-    } catch (e) {
-      if (e.code === 4902) await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{
-        chainId: cfg.chainIdHex, chainName: "Rome Hadrian", rpcUrls: [cfg.rpcUrl],
-        nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 }, blockExplorerUrls: [cfg.explorerUrl] }] });
-      else throw e;
+    const wallet = walletProvider();
+    setStatus("Connecting wallet — approve in the OKX popup if asked…");
+    const accounts = await withTimeout(
+      wallet.request({ method: "eth_requestAccounts" }), 120000, "Wallet connect");
+    if (!accounts || !accounts.length) throw new Error("No account returned by wallet.");
+    account = accounts[0];
+    let chainId = parseInt(await wallet.request({ method: "eth_chainId" }), 16);
+    if (chainId !== cfg.chainId) {
+      setStatus("Switching to Rome Hadrian — approve in OKX if asked…");
+      try {
+        await withTimeout(wallet.request({ method: "wallet_switchEthereumChain",
+          params: [{ chainId: cfg.chainIdHex }] }), 120000, "Switch to Hadrian");
+      } catch (e) {
+        if (e.code !== 4902 && !/unrecognized|not added|unknown chain/i.test(e.message || "")) throw e;
+        await withTimeout(wallet.request({ method: "wallet_addEthereumChain", params: [{
+          chainId: cfg.chainIdHex, chainName: "Rome Hadrian", rpcUrls: [cfg.rpcUrl],
+          nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
+          blockExplorerUrls: [cfg.explorerUrl] }] }), 120000, "Add Hadrian network");
+        await withTimeout(wallet.request({ method: "wallet_switchEthereumChain",
+          params: [{ chainId: cfg.chainIdHex }] }), 120000, "Switch to Hadrian");
+      }
+      chainId = parseInt(await wallet.request({ method: "eth_chainId" }), 16);
+      if (chainId !== cfg.chainId)
+        throw new Error("Wallet is on chain " + chainId + ", expected Rome Hadrian " +
+          cfg.chainId + ". Switch network in OKX and retry.");
     }
-    const signer = await provider.getSigner();
+    const signer = await new ethers.BrowserProvider(wallet).getSigner();
     account = await signer.getAddress();
     $("connectBtn").textContent = account.slice(0, 6) + "…" + account.slice(-4);
     return { signer, contract: new ethers.Contract(cfg.contractAddress, ABI, signer) };
@@ -144,14 +179,30 @@
     try { await signerContract(); setStatus("Connected on Rome Hadrian."); }
     catch (e) { setStatus(e.message); }
   });
+  let minting = false;
   async function mintTestTokens() {
+    if (minting) return setStatus("Mint already in progress — check the OKX popup.");
+    minting = true;
+    $("mintBtn").disabled = true;
     try {
-      setStatus("Waiting for your wallet signatures…");
       const { signer } = await signerContract();
-      await (await new ethers.Contract(cfg.tokenA, ERC20, signer).mint(account, ethers.parseEther("10"))).wait();
-      await (await new ethers.Contract(cfg.tokenB, ERC20, signer).mint(account, ethers.parseEther("1000"))).wait();
+      // Explicit gasLimit skips a wallet-side eth_estimateGas round-trip
+      // (Hadrian estimate for mint is ~624k; 900k is a safe ceiling).
+      setStatus("Mint 1/2: sign 10 tSOL in OKX…");
+      const txA = await new ethers.Contract(cfg.tokenA, ERC20, signer)
+        .mint(account, ethers.parseEther("10"), { gasLimit: 900000 });
+      setStatus("Mint 1/2 sent " + txA.hash.slice(0, 14) + "… waiting for confirmation…");
+      await txA.wait();
+      setStatus("Mint 2/2: sign 1,000 tUSDC in OKX…");
+      const txB = await new ethers.Contract(cfg.tokenB, ERC20, signer)
+        .mint(account, ethers.parseEther("1000"), { gasLimit: 900000 });
+      setStatus("Mint 2/2 sent " + txB.hash.slice(0, 14) + "… waiting for confirmation…");
+      await txB.wait();
       setStatus("Minted 10 tSOL + 1,000 tUSDC. Now create a small order.");
-    } catch (e) { setStatus("Mint failed: " + (e.shortMessage || e.message)); }
+    } catch (e) {
+      console.error("Mint failed", e);
+      setStatus("Mint failed: " + (e.shortMessage || e.message));
+    } finally { minting = false; $("mintBtn").disabled = false; }
   }
   $("mintBtn").addEventListener("click", mintTestTokens);
   $("createBtn").addEventListener("click", createOrder);
